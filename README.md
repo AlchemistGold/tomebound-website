@@ -29,11 +29,31 @@ npm run build    # output in dist/
 
 The repo is connected to a Cloudflare Worker named `tomebound-website`
 (Workers Builds, connected 2026-11-12). Builds run `npm run build` and
-deploy with `wrangler deploy` using the committed `wrangler.jsonc`
-(static assets from `dist`, no server entry point). The custom domain
-`tomeboundtactics.com` is attached to the Worker; Cloudflare issued the
-certificate. Turn on Cloudflare Web Analytics (free, no cookies) for the
-site if not already on.
+deploy with `wrangler deploy` using the committed `wrangler.jsonc`.
+The custom domain `tomeboundtactics.com` is attached to the Worker;
+Cloudflare issued the certificate. Turn on Cloudflare Web Analytics
+(free, no cookies) for the site if not already on.
+
+## Library interest form (Worker endpoint)
+
+The `/libraries/` page form posts to `POST /api/library-interest`,
+handled by `worker/index.js` (the only route where the Worker runs
+before static assets; see `run_worker_first` in `wrangler.jsonc`).
+Submissions are validated (`worker/validate.js`, honeypot field
+included), stored as JSON in the `LIBRARY_INTEREST` KV namespace under
+`library-interest:<timestamp>:<id>` keys, and emailed to
+alchemistgolddevelopment@gmail.com via the `send_email` binding
+(Email Routing verified destination; reply-to is the librarian).
+KV is the record of truth; email failure never loses a submission.
+
+The KV binding is declared without an id: Cloudflare automatic
+provisioning creates the namespace on first deploy and keeps it linked
+across deploys. The id is visible in the dashboard (Workers & Pages >
+KV) but is not written back to this repo. To read submissions: browse
+the namespace in the dashboard, or run
+`npx wrangler kv key list --binding LIBRARY_INTEREST --remote`
+(and `kv key get` per key) from a machine logged into the account.
+Tests: `node --test worker/library-interest.test.mjs`.
 
 Note: the first build (2026-11-12) ran before `wrangler.jsonc` existed in
 the repo and auto-configured an Astro Cloudflare adapter inside the build

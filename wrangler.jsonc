@@ -1,13 +1,36 @@
 {
-  // Static-assets Worker: the site is fully static (Astro `dist` output).
-  // This declares in the repo what Cloudflare's first build (2026-11-12)
-  // otherwise improvises per build. No "main" entry point: assets only.
+  // Static Astro site (assets from `dist`) plus a small Worker script
+  // that only runs first for /api/* (currently the library interest
+  // form endpoint). Everything else is served asset-first as before.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tomebound-website",
+  "main": "worker/index.js",
   "compatibility_date": "2026-11-10",
   "assets": {
-    "directory": "dist"
+    "directory": "dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
   },
+  // No "id": Cloudflare automatic provisioning creates the namespace on
+  // first deploy (including Git-connected Workers Builds) and keeps it
+  // linked across deploys. The generated id is visible in the dashboard
+  // (Workers & Pages > KV) but is not written back to this repo. To pin
+  // it explicitly later, add "id": "<namespace-id>" here.
+  "kv_namespaces": [
+    { "binding": "LIBRARY_INTEREST" }
+  ],
+  // Email notification for form submissions via Email Routing. The
+  // destination must stay a verified Email Routing destination address
+  // (it is: castspells@tomeboundtactics.com routes to it). If this
+  // binding ever breaks a deploy, delete this block and redeploy: the
+  // Worker stores submissions in KV either way and only emails when
+  // the binding exists.
+  "send_email": [
+    {
+      "name": "SEND_EMAIL",
+      "destination_address": "alchemistgolddevelopment@gmail.com"
+    }
+  ],
   // Custom domains: Cloudflare creates the DNS records and certificates
   // on deploy. Apex attached 2026-11-13; www added the same day.
   "routes": [

@@ -35,6 +35,161 @@ import Base from '../layouts/Base.astro';
 
   <div class="card">
     <h3 style="margin-top:0">Express interest</h3>
-    <p>If your library would like to be considered for the pilot, write to <strong><a href="mailto:castspells@tomeboundtactics.com">castspells@tomeboundtactics.com</a></strong>. Tell us the library, the town, and whether a canon display or a study night interests you.</p>
+    <p>If your library would like to be considered for the pilot, tell us about it below. Prefer email? Write to <strong><a href="mailto:castspells@tomeboundtactics.com">castspells@tomeboundtactics.com</a></strong>.</p>
+
+    <form id="library-interest-form" method="post" action="/api/library-interest">
+      <div class="form-grid">
+        <label>
+          Library name
+          <input type="text" name="library" required maxlength="200" autocomplete="organization" />
+        </label>
+        <label>
+          Town &amp; state
+          <input type="text" name="town_state" required maxlength="120" autocomplete="address-level2" />
+        </label>
+        <label>
+          Your name
+          <input type="text" name="name" required maxlength="120" autocomplete="name" />
+        </label>
+        <label>
+          Work email
+          <input type="email" name="email" required maxlength="254" autocomplete="email" />
+        </label>
+        <label>
+          Role
+          <select name="role" required>
+            <option value="">Choose…</option>
+            <option value="director">Director</option>
+            <option value="youth-services">Youth services</option>
+            <option value="adult-services">Adult services</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+      </div>
+
+      <fieldset>
+        <legend>What interests you?</legend>
+        <label class="check"><input type="checkbox" name="interests" value="pilot-program" /> Pilot program</label>
+        <label class="check"><input type="checkbox" name="interests" value="release-event" /> Release event</label>
+        <label class="check"><input type="checkbox" name="interests" value="beta-testing" /> Beta testing</label>
+        <label class="check"><input type="checkbox" name="interests" value="just-information" /> Just information</label>
+      </fieldset>
+
+      {/* Honeypot: hidden from people, tempting to bots. Filled = dropped. */}
+      <div class="honeypot" aria-hidden="true">
+        <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+      </div>
+      <input type="hidden" name="utm_source" />
+      <input type="hidden" name="utm_medium" />
+      <input type="hidden" name="utm_campaign" />
+      <input type="hidden" name="utm_term" />
+      <input type="hidden" name="utm_content" />
+      <input type="hidden" name="referrer" />
+
+      <button type="submit">Express interest</button>
+      <p class="muted form-note">We use this only to reply about the pilot program. No patron data, ever.</p>
+      <p class="form-status" role="status" aria-live="polite"></p>
+    </form>
   </div>
 </Base>
+
+<style>
+  #library-interest-form { margin-top: 1rem; }
+  #library-interest-form .form-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 0.9rem 1rem;
+  }
+  #library-interest-form label { display: block; font-size: 0.95rem; color: var(--muted); }
+  #library-interest-form input[type="text"],
+  #library-interest-form input[type="email"],
+  #library-interest-form select {
+    display: block; width: 100%; margin-top: 0.3rem;
+    padding: 0.7rem 0.9rem; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--parchment); font-size: 1rem;
+  }
+  #library-interest-form input:focus,
+  #library-interest-form select:focus {
+    outline: 2px solid var(--gold-dim); outline-offset: 1px;
+  }
+  #library-interest-form fieldset {
+    border: 1px solid var(--line); border-radius: 8px;
+    margin: 1.1rem 0; padding: 0.8rem 1rem 1rem;
+  }
+  #library-interest-form legend { color: var(--gold); font-family: Georgia, serif; padding: 0 0.4rem; }
+  #library-interest-form label.check {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    margin: 0.3rem 1.2rem 0.3rem 0; color: var(--parchment);
+  }
+  #library-interest-form input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--gold); }
+  #library-interest-form button {
+    padding: 0.7rem 1.3rem; border-radius: 8px; border: 0;
+    background: var(--gold); color: var(--ink); font-weight: 700;
+    cursor: pointer; font-size: 1rem;
+  }
+  #library-interest-form button:disabled { opacity: 0.6; cursor: wait; }
+  #library-interest-form .form-note { font-size: 0.9rem; margin-top: 0.8rem; }
+  #library-interest-form .form-status { margin: 0.5rem 0 0; }
+  #library-interest-form .form-status.success { color: var(--verdant-tint); }
+  #library-interest-form .form-status.error { color: var(--pyro-tint); }
+  #library-interest-form .honeypot {
+    position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden;
+  }
+</style>
+
+<script>
+  function initLibraryForm() {
+    const form = document.getElementById('library-interest-form');
+    if (!form || form.dataset.ready) return;
+    form.dataset.ready = '1';
+
+    // Capture campaign attribution into the hidden fields.
+    const params = new URLSearchParams(window.location.search);
+    for (const key of ['source', 'medium', 'campaign', 'term', 'content']) {
+      const field = form.elements.namedItem(`utm_${key}`);
+      if (field) field.value = params.get(`utm_${key}`) || '';
+    }
+    const referrer = form.elements.namedItem('referrer');
+    if (referrer) referrer.value = document.referrer || '';
+
+    const status = form.querySelector('.form-status');
+    const button = form.querySelector('button[type="submit"]');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      status.textContent = '';
+      status.className = 'form-status';
+      button.disabled = true;
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { accept: 'application/json', 'x-requested-with': 'fetch' },
+          body: new FormData(form),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data.ok) {
+          status.textContent = data.message;
+          status.classList.add('success');
+          form.reset();
+        } else if (data.errors) {
+          status.textContent = Object.values(data.errors).join(' ');
+          status.classList.add('error');
+        } else {
+          throw new Error(data.error || 'Request failed');
+        }
+      } catch {
+        status.innerHTML =
+          'Something went wrong sending the form. Please email us at ' +
+          '<a href="mailto:castspells@tomeboundtactics.com">' +
+          'castspells@tomeboundtactics.com</a> instead.';
+        status.classList.add('error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  initLibraryForm();
+  // ClientRouter view transitions: re-init when this page is swapped in.
+  document.addEventListener('astro:page-load', initLibraryForm);
+</script>
