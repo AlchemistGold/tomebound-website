@@ -55,6 +55,17 @@ the namespace in the dashboard, or run
 (and `kv key get` per key) from a machine logged into the account.
 Tests: `node --test worker/library-interest.test.mjs`.
 
+## Beta feedback form (Worker endpoint)
+
+The `/feedback/` page form posts to `POST /api/feedback`, handled by the
+same Worker. Submissions are validated (`worker/validate-feedback.js`,
+honeypot included), stored as JSON in the `FEEDBACK` KV namespace under
+`feedback:<timestamp>:<id>` keys (auto-provisioned like
+`LIBRARY_INTEREST`), and emailed to the same destination; reply-to is
+set only when the tester leaves a contact email. KV is the record of
+truth; email failure never loses a submission.
+Tests: `node --test worker/feedback.test.mjs`.
+
 Note: the first build (2026-11-12) ran before `wrangler.jsonc` existed in
 the repo and auto-configured an Astro Cloudflare adapter inside the build
 only; that improvisation is superseded by the committed config.

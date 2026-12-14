@@ -2,21 +2,26 @@
 //
 // The site itself is static Astro output served from the assets binding
 // (asset-first; see wrangler.jsonc `run_worker_first`). This script only
-// runs first for /api/*, and currently implements one endpoint:
+// runs first for /api/*, and currently implements two endpoints:
 //
-//   POST /api/library-interest
+//   POST /api/library-interest   (the /libraries/ form)
+//   POST /api/feedback           (the /feedback/ beta form)
 //
-// Submissions from the /libraries/ form are validated, stored in the
-// LIBRARY_INTEREST KV namespace, and (when the SEND_EMAIL binding is
-// present) emailed to the verified destination address. Storage is the
-// record of truth; email is a notification and its failure never fails
-// the submission.
+// Submissions are validated, stored in KV (LIBRARY_INTEREST / FEEDBACK),
+// and (when the SEND_EMAIL binding is present) emailed to the verified
+// destination address. Storage is the record of truth; email is a
+// notification and its failure never fails the submission.
 
 import { validateSubmission } from './validate.js';
+import { validateFeedback } from './validate-feedback.js';
 
 const CONFIRMATION =
   'Thank you. We will reply from castspells@tomeboundtactics.com. ' +
   'Pilot places are limited and forming now for 2027.';
+
+const FEEDBACK_CONFIRMATION =
+  'Thank you. Your feedback is recorded and read. ' +
+  'Beta testers shape Epoch 1, so this genuinely helps.';
 
 const NOTIFY_FROM = 'castspells@tomeboundtactics.com';
 const NOTIFY_TO = 'alchemistgolddevelopment@gmail.com';
@@ -31,7 +36,7 @@ function json(body, status = 200) {
 // Standalone page for no-JS form posts (progressive enhancement: the
 // form works without JavaScript, it just lands here instead of showing
 // the confirmation inline).
-function htmlPage(title, message, status = 200) {
+function htmlPage(title, message, status = 200, backHref = '/libraries/', backLabel = 'Back to the libraries page') {
   const body = `<!doctype html>
 <html lang="en">
 <head>
@@ -52,7 +57,7 @@ function htmlPage(title, message, status = 200) {
 <main>
 <h1>${title}</h1>
 <p>${message}</p>
-<p><a href="/libraries/">Back to the libraries page</a></p>
+<p><a href="${backHref}">${backLabel}</a></p>
 </main>
 </body>
 </html>`;
@@ -146,6 +151,90 @@ async function notifyByEmail(env, record) {
   }
 }
 
+async function notifyFeedbackByEmail(env, record) {
+  if (!env.SEND_EMAIL) return;
+  try {
+    const { EmailMessage } = await import('cloudflare:email');
+    const plainSubject = `Beta feedback [${record.category}]: ${record.what_happened.split('\n')[0]}`.slice(0, 150);
+    const subject = /^[\x20-\x7e]*$/.test(plainSubject)
+      ? plainSubject
+      : `=?utf-8?B?${base64Utf8(plainSubject)}?=`;
+    const lines = [
+      `Category: ${record.category}`,
+      `Beta ring: ${record.beta_ring}`,
+      `Device/OS: ${record.device_os || '(not given)'}`,
+      `App version: ${record.app_version || '(not given)'}`,
+      `Contact: ${record.email || '(none given)'}`,
+      '',
+      'What happened:',
+      record.what_happened,
+    ];
+    if (record.expected) lines.push('', 'Expected:', record.expected);
+    lines.push('', `Submitted: ${record.submitted_at}`, `Record id: ${record.id}`);
+    const utm = Object.entries(record.utm).map(([k, v]) => `${k}=${v}`).join(' ');
+    if (utm) lines.push(`UTM: ${utm}`);
+    if (record.referrer) lines.push(`Referrer: ${record.referrer}`);
+    const headers = [
+      `From: Tomebound Tactics <${NOTIFY_FROM}>`,
+      `To: <${NOTIFY_TO}>`,
+    ];
+    if (record.email) headers.push(`Reply-To: <${record.email}>`);
+    headers.push(
+      `Subject: ${subject}`,
+      `Message-ID: <${record.id}@tomeboundtactics.com>`,
+      `Date: ${new Date(record.submitted_at).toUTCString()}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=utf-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      base64Utf8(lines.join('\n') + '\n'),
+    );
+    await env.SEND_EMAIL.send(new EmailMessage(NOTIFY_FROM, NOTIFY_TO, headers.join('\r\n')));
+  } catch (err) {
+    console.error('feedback email notification failed', err);
+  }
+}
+
+async function handleFeedback(request, env, ctx) {
+  const back = ['/feedback/', 'Back to the feedback page'];
+  if (request.method !== 'POST') {
+    return json({ ok: false, error: 'Method not allowed.' }, 405);
+  }
+  let raw;
+  try { raw = await parseFields(request); } catch { raw = {}; }
+  const { ok, honeypot, errors, record } = validateFeedback(raw);
+  if (honeypot) {
+    return wantsJson(request)
+      ? json({ ok: true, message: FEEDBACK_CONFIRMATION })
+      : htmlPage('Thank you', FEEDBACK_CONFIRMATION, 200, ...back);
+  }
+  if (!ok) {
+    if (wantsJson(request)) return json({ ok: false, errors }, 422);
+    const list = Object.values(errors).map((e) => `<li>${e}</li>`).join('');
+    return htmlPage('Almost there',
+      `Please go back and check the form:</p><ul>${list}</ul><p>` +
+      'Or write to us directly at ' +
+      '<a href="mailto:castspells@tomeboundtactics.com">castspells@tomeboundtactics.com</a>.',
+      422, ...back);
+  }
+  const stored = { id: crypto.randomUUID(), submitted_at: new Date().toISOString(), ...record };
+  try {
+    await env.FEEDBACK.put(`feedback:${stored.submitted_at}:${stored.id}`, JSON.stringify(stored));
+  } catch (err) {
+    console.error('feedback KV store failed', err);
+    const message = 'Something went wrong saving your feedback. Please email us at castspells@tomeboundtactics.com instead.';
+    return wantsJson(request)
+      ? json({ ok: false, error: message }, 500)
+      : htmlPage('Something went wrong',
+          'Please email us at <a href="mailto:castspells@tomeboundtactics.com">castspells@tomeboundtactics.com</a> instead.',
+          500, ...back);
+  }
+  ctx.waitUntil(notifyFeedbackByEmail(env, stored));
+  return wantsJson(request)
+    ? json({ ok: true, message: FEEDBACK_CONFIRMATION })
+    : htmlPage('Thank you', FEEDBACK_CONFIRMATION, 200, ...back);
+}
+
 async function handleLibraryInterest(request, env, ctx) {
   if (request.method !== 'POST') {
     return json({ ok: false, error: 'Method not allowed.' }, 405);
@@ -221,6 +310,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/library-interest') {
       return handleLibraryInterest(request, env, ctx);
+    }
+    if (url.pathname === '/api/feedback') {
+      return handleFeedback(request, env, ctx);
     }
     if (url.pathname.startsWith('/api/')) {
       return json({ ok: false, error: 'Not found.' }, 404);

@@ -1,0 +1,165 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Beta feedback" description="Tell us what happened in the Tomebound Tactics beta: bugs, balance, onboarding, story riddles, and matchmaking.">
+  <span class="badge">Beta</span>
+  <h1>Beta feedback</h1>
+  <p class="lede">Beta testers shape Epoch 1. If something broke, confused you, or felt unfair, tell us here. Specific beats polite: what you did, what happened, what you expected.</p>
+
+  <div class="card">
+    <form id="feedback-form" method="post" action="/api/feedback">
+      <div class="form-grid">
+        <label>
+          Category
+          <select name="category" required>
+            <option value="">Choose…</option>
+            <option value="bug">Bug</option>
+            <option value="balance">Balance</option>
+            <option value="onboarding">Onboarding</option>
+            <option value="story-riddle">Story / riddle</option>
+            <option value="queue-matchmaking">Queue / matchmaking</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>
+          Beta ring
+          <select name="beta_ring">
+            <option value="community">Community beta</option>
+            <option value="library">Library beta</option>
+            <option value="visiting">Just visiting</option>
+          </select>
+        </label>
+        <label>
+          Device / OS
+          <input type="text" name="device_os" maxlength="120" placeholder="e.g. Pixel 8, Android 15" />
+        </label>
+        <label>
+          App version
+          <input type="text" name="app_version" maxlength="60" placeholder="e.g. 0.9.2" />
+        </label>
+      </div>
+
+      <label class="wide">
+        What happened?
+        <textarea name="what_happened" required maxlength="4000" rows="6" placeholder="What you did, step by step, and what the game did back."></textarea>
+      </label>
+      <label class="wide">
+        What did you expect? (optional)
+        <textarea name="expected" maxlength="2000" rows="3"></textarea>
+      </label>
+      <label class="wide">
+        Contact email (optional, only if you want a reply)
+        <input type="email" name="email" maxlength="254" autocomplete="email" />
+      </label>
+
+      {/* Honeypot: hidden from people, tempting to bots. Filled = dropped. */}
+      <div class="honeypot" aria-hidden="true">
+        <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+      </div>
+      <input type="hidden" name="utm_source" />
+      <input type="hidden" name="utm_medium" />
+      <input type="hidden" name="utm_campaign" />
+      <input type="hidden" name="utm_term" />
+      <input type="hidden" name="utm_content" />
+      <input type="hidden" name="referrer" />
+
+      <button type="submit">Send feedback</button>
+      <p class="muted form-note">We use this only to follow up on your feedback. No patron data, ever.</p>
+      <p class="form-status" role="status" aria-live="polite"></p>
+    </form>
+    <p>Prefer email? Write to <strong><a href="mailto:castspells@tomeboundtactics.com">castspells@tomeboundtactics.com</a></strong>.</p>
+  </div>
+</Base>
+
+<style>
+  #feedback-form { margin-top: 1rem; }
+  #feedback-form .form-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 0.9rem 1rem;
+  }
+  #feedback-form label { display: block; font-size: 0.95rem; color: var(--muted); }
+  #feedback-form label.wide { margin-top: 0.9rem; }
+  #feedback-form input[type="text"],
+  #feedback-form input[type="email"],
+  #feedback-form select,
+  #feedback-form textarea {
+    display: block; width: 100%; margin-top: 0.3rem;
+    padding: 0.7rem 0.9rem; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--parchment); font-size: 1rem; font-family: inherit;
+  }
+  #feedback-form input:focus,
+  #feedback-form select:focus,
+  #feedback-form textarea:focus {
+    outline: 2px solid var(--gold-dim); outline-offset: 1px;
+  }
+  #feedback-form button {
+    margin-top: 1.1rem;
+    padding: 0.7rem 1.3rem; border-radius: 8px; border: 0;
+    background: var(--gold); color: var(--ink); font-weight: 700;
+    cursor: pointer; font-size: 1rem;
+  }
+  #feedback-form button:disabled { opacity: 0.6; cursor: wait; }
+  #feedback-form .form-note { font-size: 0.9rem; margin-top: 0.8rem; }
+  #feedback-form .form-status { margin: 0.5rem 0 0; }
+  #feedback-form .form-status.success { color: var(--verdant-tint); }
+  #feedback-form .form-status.error { color: var(--pyro-tint); }
+  #feedback-form .honeypot {
+    position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden;
+  }
+</style>
+
+<script>
+  function initFeedbackForm() {
+    const form = document.getElementById('feedback-form');
+    if (!form || form.dataset.ready) return;
+    form.dataset.ready = '1';
+
+    const params = new URLSearchParams(window.location.search);
+    for (const key of ['source', 'medium', 'campaign', 'term', 'content']) {
+      const field = form.elements.namedItem(`utm_${key}`);
+      if (field) field.value = params.get(`utm_${key}`) || '';
+    }
+    const referrer = form.elements.namedItem('referrer');
+    if (referrer) referrer.value = document.referrer || '';
+
+    const status = form.querySelector('.form-status');
+    const button = form.querySelector('button[type="submit"]');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      status.textContent = '';
+      status.className = 'form-status';
+      button.disabled = true;
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { accept: 'application/json', 'x-requested-with': 'fetch' },
+          body: new FormData(form),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data.ok) {
+          status.textContent = data.message;
+          status.classList.add('success');
+          form.reset();
+        } else if (data.errors) {
+          status.textContent = Object.values(data.errors).join(' ');
+          status.classList.add('error');
+        } else {
+          throw new Error(data.error || 'Request failed');
+        }
+      } catch {
+        status.innerHTML =
+          'Something went wrong sending the form. Please email us at ' +
+          '<a href="mailto:castspells@tomeboundtactics.com">' +
+          'castspells@tomeboundtactics.com</a> instead.';
+        status.classList.add('error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  initFeedbackForm();
+  document.addEventListener('astro:page-load', initFeedbackForm);
+</script>

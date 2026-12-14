@@ -1,7 +1,7 @@
 {
   // Static Astro site (assets from `dist`) plus a small Worker script
-  // that only runs first for /api/* (currently the library interest
-  // form endpoint). Everything else is served asset-first as before.
+  // that only runs first for /api/* (library interest + beta feedback
+  // form endpoints). Everything else is served asset-first as before.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tomebound-website",
   "main": "worker/index.js",
@@ -17,7 +17,8 @@
   // (Workers & Pages > KV) but is not written back to this repo. To pin
   // it explicitly later, add "id": "<namespace-id>" here.
   "kv_namespaces": [
-    { "binding": "LIBRARY_INTEREST" }
+    { "binding": "LIBRARY_INTEREST" },
+    { "binding": "FEEDBACK" }
   ],
   // Email notification for form submissions via Email Routing. The
   // destination must stay a verified Email Routing destination address
