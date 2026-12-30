@@ -23,7 +23,7 @@ const schools = [
 
   <div class="card">
     <h2 style="margin-top:0">Beta opens in January</h2>
-    <p>Tomebound Tactics enters beta in January 2027, ahead of Epoch 1 opening March 1. The community beta is capped at 50 readers. Android first, iOS to follow. Join the launch list to be considered for a beta place and to become a Founding Scholar.</p>
+    <p>Tomebound Tactics enters beta in January 2027, ahead of Epoch 1 opening March 1. The community beta is capped at 50 readers. The beta runs on Android and iPhone. Join the launch list to be considered for a beta place and to become a Founding Scholar.</p>
     <p style="margin-bottom:0"><a class="btn" href="#launch-list">Join the launch list</a> <a href="/feedback/">Already in the beta? Send feedback</a></p>
   </div>
 
@@ -69,6 +69,13 @@ const schools = [
     <form class="newsletter" action="https://buttondown.com/api/emails/embed-subscribe/tomeboundtactics" method="post">
       <label for="email" class="muted" style="position:absolute;left:-9999px">Email address</label>
       <input id="email" type="email" name="email" placeholder="you@example.com" required />
+      <label for="device" class="muted">Which phone do you play on?</label>
+      <select id="device" name="metadata__device">
+        <option value="">Prefer not to say</option>
+        <option value="iphone">iPhone</option>
+        <option value="android">Android</option>
+        <option value="both">Both</option>
+      </select>
       <button type="submit">Notify me</button>
     </form>
   </div>
